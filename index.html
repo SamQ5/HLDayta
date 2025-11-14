@@ -1,0 +1,1712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Flashcards</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      background: #f0f0f0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* FLASHCARD: responsive width and fixed comfortable height for phone */
+    .flashcard-container {
+      perspective: 1000px;
+      margin-bottom: 12px; /* less gap on mobile, controls below */
+      width: calc(100vw - 32px); /* phone friendly width with side padding */
+      max-width: 480px;
+      position: relative;
+      height: 250px; /* target height */
+      box-sizing: border-box;
+    }
+
+    .flashcard {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      border: none;
+      perspective: inherit;
+      cursor: pointer;
+      position: relative;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    .flashcard-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.6s;
+      transform-style: preserve-3d;
+    }
+
+    .flashcard.flipped .flashcard-inner {
+      transform: rotateY(180deg);
+    }
+
+    .card-front,
+    .card-back {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      backface-visibility: hidden;
+      background: white;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 16px;
+      box-sizing: border-box;
+      overflow-wrap: break-word;
+      white-space: pre-wrap;
+      overflow: auto;
+    }
+
+    .card-back {
+      transform: rotateY(180deg);
+    }
+
+    .edit-btn {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      background: #007bff;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .edit-btn:hover {
+      background: #0056b3;
+    }
+
+    .controls {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .controls button {
+      margin: 0;
+      padding: 10px 12px;
+      font-size: 14px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      background: #fff;
+      cursor: pointer;
+    }
+
+    .controls button:active { transform: translateY(1px); }
+
+    textarea {
+      width: 100%;
+      height: 80px;
+      margin: 5px 0;
+      padding: 8px;
+      resize: vertical;
+      font-family: inherit;
+      box-sizing: border-box;
+    }
+
+    /* toolbar aligned horizontally */
+    .toolbar {
+      margin-bottom: 5px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .toolbar button, .toolbar select {
+      padding: 5px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .editor-area {
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      padding: 5px;
+      min-height: 100px;
+      background: #fff;
+      overflow: auto;
+    }
+
+    /* ------------------------------
+       QUESTION BROWSER (sidebar)
+    -------------------------------*/
+    .sidebar {
+      position: fixed;
+      left: 10px;
+      top: 10px;
+      width: 250px;
+      min-width: 200px;
+      max-width: 600px;
+      resize: horizontal;
+      overflow: auto;
+      height: 90%;
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 10px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+      z-index: 100;
+    }
+
+    .sidebar h3 {
+      margin-top: 0;
+      font-size: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .folder, .subfolder {
+      margin-left: 10px;
+    }
+
+    .folder > span, .subfolder > span {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-weight: bold;
+      user-select: none;
+      padding: 2px 4px;
+      border-radius: 4px;
+    }
+
+    .folder > span.hovered, .subfolder > span.hovered {
+      background: rgba(0,128,0,0.08);
+    }
+
+    .folder-list, .subfolder-list {
+      margin-left: 15px;
+      list-style-type: none;
+      padding-left: 5px;
+    }
+
+    .question-item {
+      cursor: pointer;
+      padding: 2px 0;
+      font-size: 13px;
+      color: #333;
+    }
+
+    .question-item:hover {
+      text-decoration: underline;
+    }
+
+    .add-btn {
+      cursor: pointer;
+      color: green;
+      font-weight: bold;
+      font-size: 16px;
+      margin-left: 5px;
+    }
+
+    /* Drag handle on the card (desktop only visual) */
+    .drag-handle {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(0,0,0,0.05);
+      border: 1px solid rgba(0,0,0,0.08);
+      padding: 4px 6px;
+      border-radius: 4px;
+      font-size: 14px;
+      cursor: grab;
+      user-select: none;
+    }
+
+    .drag-handle:active {
+      cursor: grabbing;
+    }
+
+    .folder-drop-target {
+      outline: 2px dashed rgba(0,128,0,0.25);
+      border-radius: 4px;
+    }
+
+    /* main layout */
+    .main-content {
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 24px;
+      width: 100%;
+      margin-top: 60px;
+      box-sizing: border-box;
+    }
+
+    .left-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-left: 20px;
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    .right-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      max-width: 420px;
+      box-sizing: border-box;
+    }
+
+    /* draggable container (controls) */
+    .draggable-container {
+      position: fixed;
+      top: 100px;
+      right: 50px;
+      z-index: 999;
+      cursor: default;
+      width: 400px;
+      box-sizing: border-box;
+      touch-action: none; /* allow custom touch drag handling */
+    }
+
+    .draggable-container .drag-handle {
+      background: #eee;
+      padding: 8px 12px;
+      cursor: grab;
+      border-radius: 6px 6px 0 0;
+      font-size: 13px;
+      font-weight: bold;
+      text-align: center;
+      user-select: none;
+      position: relative;
+      top: 0;
+      right: 0;
+    }
+
+    .draggable-container .drag-handle:active {
+      cursor: grabbing;
+    }
+
+    .draggable-container .right-panel {
+      background:white;
+      border:1px solid #ccc;
+      border-radius:8px;
+      padding:10px;
+      width: 100%;
+    }
+
+    /* Documents panel styles */
+    #docsPanel {
+      position: fixed;
+      right: 10px;
+      top: 10px;
+      width: 320px;
+      max-width: 46%;
+      height: 72%;
+      min-width: 240px;
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 10px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+      z-index: 110;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.25s ease;
+    }
+
+    #docsPanel.hidden {
+      transform: translateX(340px);
+      opacity: 0.02;
+      pointer-events: none;
+    }
+
+    #docsPanel h3 {
+      margin: 0 0 6px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .docs-controls {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+      align-items: center;
+    }
+
+    .doc-folder-list {
+      overflow: auto;
+      flex: 1;
+      margin-top: 6px;
+      padding-right: 6px;
+    }
+
+    .doc-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 2px;
+      font-size: 13px;
+    }
+
+    .doc-item .name {
+      cursor: pointer;
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .small-btn {
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      padding: 4px;
+      font-size: 14px;
+    }
+
+    .doc-upload-row {
+      display:flex;
+      gap:8px;
+      align-items:center;
+      margin-top:8px;
+    }
+
+    .file-input-label {
+      display:inline-block;
+      padding:6px 8px;
+      background:#007bff;
+      color:white;
+      border-radius:4px;
+      cursor:pointer;
+      font-size:13px;
+    }
+
+    .file-input {
+      display:none;
+    }
+
+    .doc-folder > span, .doc-subfolder > span {
+      cursor: pointer;
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      font-weight:bold;
+    }
+
+    .doc-folder-list ul {
+      list-style:none;
+      padding-left:14px;
+      margin:4px 0;
+    }
+
+    /* responsive: rearrange layout for small screens (phones) */
+    @media (max-width: 900px) {
+      .main-content {
+        flex-direction: column;
+        align-items: center;
+        margin-top: 14px;
+      }
+      .left-panel {
+        margin-left: 0;
+      }
+      .sidebar {
+        position: relative;
+        width: 100%;
+        resize: none;
+        height: auto;
+        margin-bottom: 10px;
+        left: 0;
+        top: 0;
+      }
+      textarea { width: 100%; }
+      .draggable-container {
+        position: fixed; /* we keep it fixed so it can be dragged around on mobile */
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: calc(100vw - 40px);
+        max-width: 520px;
+        right: auto;
+        top: auto;
+        z-index: 1200;
+        box-shadow: 0 6px 18px rgba(0,0,0,0.12);
+        transition: none;
+        border-radius: 12px;
+      }
+      #docsPanel {
+        right: 10px;
+        top: 10px;
+        width: calc(100% - 20px);
+        max-width: none;
+        height: auto;
+        position: relative;
+        margin-bottom: 10px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .flashcard-inner { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sidebar" id="sidebar">
+    <h3>Question Browser <span class="add-btn" onclick="addFolder()">＋</span></h3>
+    <ul id="folderContainer" class="folder-list"></ul>
+  </div>
+
+  <div class="main-content">
+    <div class="left-panel">
+      <div id="card-counter" style="margin-top: 8px; font-weight: bold; font-size: 14px;">Card 1 of 1</div>
+      <h1>Flashcards</h1>
+
+      <div class="flashcard-container">
+        <div class="flashcard" id="flashcard" role="button" aria-pressed="false">
+          <div class="flashcard-inner">
+            <div class="card-front" id="card-front">
+              Front of Card
+              <button class="edit-btn" onclick="toggleEdit(event, 'front')">Edit</button>
+            </div>
+            <div class="card-back" id="card-back">
+              Back of Card
+              <button class="edit-btn" onclick="toggleEdit(event, 'back')">Edit</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- On narrow screens, controls sit visually under the flashcard in the fixed draggable panel -->
+      <!-- But we keep a duplicate controls block in-page for accessibility/responsiveness -->
+      <div class="controls" id="inlineControls" style="display:none;">
+        <button onclick="prevCard()">Previous</button>
+        <button onclick="nextCard()">Next</button>
+        <button onclick="deleteCard()">Delete</button>
+        <button onclick="resetCards()">Reset</button>
+      </div>
+    </div>
+
+    <!-- Right-panel container (draggable). On mobile it appears near bottom and is touch-draggable -->
+    <div id="rightPanelContainer" class="draggable-container" aria-label="Controls Panel">
+      <div class="drag-handle" id="controlsHandle" role="button" aria-label="Move Controls">⇕ Move Panel</div>
+      <div class="right-panel" style="background:white; border:1px solid #ccc; border-radius:8px; padding:10px;">
+        <div class="controls" id="controlsRow">
+          <button onclick="prevCard()">Previous</button>
+          <button onclick="nextCard()">Next</button>
+          <button onclick="deleteCard()">Delete</button>
+          <button onclick="resetCards()">Reset</button>
+        </div>
+
+        <h3 style="margin-top:12px;">Add New Card</h3>
+        <div style="display: flex; gap: 10px; align-items: flex-start; flex-direction: column;">
+          <textarea id="new-front" placeholder="Front text" style="width: 100%;"></textarea>
+          <textarea id="new-back" placeholder="Back text" style="width: 100%;"></textarea>
+        </div>
+        <button style="margin-top:8px; width:100%;" onclick="addCard()">Add Card</button>
+
+        <h3 style="margin-top:12px;">Export / Import Cards</h3>
+        <div style="display:flex; gap:8px; width:100%; align-items:center;">
+          <button onclick="exportCards()" style="flex:1;">Export</button>
+          <input type="file" id="import-file" accept=".json" onchange="importCards(event)" style="flex:2;">
+          <button onclick="document.getElementById('import-file').click()" style="flex:1;">Import</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Documents Panel (right) -->
+  <div id="docsPanel" aria-hidden="false">
+    <h3>
+      Documents
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button id="toggleDocsBtn" class="small-btn" title="Hide/Show">👁</button>
+        <button class="small-btn" onclick="addDocFolder()" title="Add folder">＋</button>
+      </div>
+    </h3>
+
+    <div class="docs-controls">
+      <label class="file-input-label" title="Upload file">
+        Upload
+        <input id="docFileInput" class="file-input" type="file" />
+      </label>
+
+      <select id="docTargetSelect" style="flex:1; padding:6px; font-size:13px;">
+        <option value="ungrouped">Ungrouped</option>
+      </select>
+
+      <button class="small-btn" onclick="uploadDocument()">📤</button>
+    </div>
+
+    <div class="doc-upload-row">
+      <small>Tip: choose target folder (or "Ungrouped") then Upload.</small>
+    </div>
+
+    <div class="doc-folder-list" id="docFolderContainer">
+      <!-- folders rendered here -->
+    </div>
+  </div>
+
+  <script>
+    const flashcardEl = document.getElementById("flashcard");
+    const frontEl = document.getElementById("card-front");
+    const backEl = document.getElementById("card-back");
+    const folderContainer = document.getElementById("folderContainer");
+    const rightPanel = document.getElementById("rightPanelContainer");
+    const controlsHandle = document.getElementById("controlsHandle");
+    const inlineControls = document.getElementById("inlineControls");
+    let cards = [];
+    let currentIndex = 0;
+    let isEditing = false;
+    let folders = JSON.parse(localStorage.getItem("folders")) || [];
+    let docFolders = JSON.parse(localStorage.getItem("docFolders")) || [];
+
+    function adjustCardHeight() {
+      setTimeout(() => {
+        const frontHeight = frontEl.scrollHeight;
+        const backHeight = backEl.scrollHeight;
+        const maxHeight = Math.max(frontHeight, backHeight, 200);
+        frontEl.style.height = backEl.style.height = Math.max(maxHeight, 250) + "px";
+      }, 0);
+    }
+
+    function showCard(index) {
+      if (cards.length === 0) {
+        frontEl.innerHTML = "No cards yet.<br><button class='edit-btn' onclick=\"toggleEdit(event, 'front')\">Edit</button>";
+        backEl.innerHTML = "No cards yet.<br><button class='edit-btn' onclick=\"toggleEdit(event, 'back')\">Edit</button>";
+        adjustCardHeight();
+        updateCounter();
+        return;
+      }
+      updateCounter();
+
+      const dragHandleHTML = `<div class="drag-handle" draggable="true" id="drag-handle">⇪</div>`;
+
+      frontEl.innerHTML = cards[index].front + "<button class='edit-btn' onclick=\"toggleEdit(event, 'front')\">Edit</button>" + dragHandleHTML;
+      backEl.innerHTML = cards[index].back + "<button class='edit-btn' onclick=\"toggleEdit(event, 'back')\">Edit</button>" + dragHandleHTML;
+
+      setTimeout(() => {
+        const handles = document.querySelectorAll("#drag-handle");
+        handles.forEach(h => {
+          h.addEventListener("dragstart", cardDragStart);
+          h.addEventListener("click", e => e.stopPropagation()); // clicking handle shouldn't flip
+        });
+      }, 0);
+
+      adjustCardHeight();
+    }
+
+    function updateCounter() {
+      const counterEl = document.getElementById("card-counter");
+      if (cards.length > 0) {
+        counterEl.textContent = `Card ${currentIndex + 1} of ${cards.length}`;
+      } else {
+        counterEl.textContent = "No cards";
+      }
+    }
+
+    function cardDragStart(e) {
+      e.stopPropagation();
+      const idx = currentIndex;
+      e.dataTransfer.setData("text/plain", "" + idx);
+      e.dataTransfer.effectAllowed = "copy";
+      const crt = this.cloneNode(true);
+      crt.style.position = "absolute";
+      crt.style.top = "-1000px";
+      crt.style.right = "-1000px";
+      document.body.appendChild(crt);
+      e.dataTransfer.setDragImage(crt, 10, 10);
+      setTimeout(() => document.body.removeChild(crt), 0);
+    }
+
+    function flipCard() {
+      if (!isEditing) flashcardEl.classList.toggle("flipped");
+    }
+
+    // support both click and touch for flipping (tap)
+    flashcardEl.addEventListener("click", flipCard);
+    flashcardEl.addEventListener("touchend", function(e){
+      // prevent double-handling when touch triggers click too
+      e.preventDefault();
+      flipCard();
+    }, {passive:false});
+
+    function prevCard() {
+      if (cards.length > 0) {
+        currentIndex = (currentIndex - 1 + cards.length) % cards.length;
+        showCard(currentIndex);
+      }
+    }
+
+    function nextCard() {
+      if (cards.length > 0) {
+        currentIndex = (currentIndex + 1) % cards.length;
+        showCard(currentIndex);
+      }
+    }
+
+    function addCard() {
+      const front = document.getElementById("new-front").value.trim();
+      const back = document.getElementById("new-back").value.trim();
+      if (front && back) {
+        cards.push({ front, back });
+        saveCards();
+        currentIndex = cards.length - 1;
+        showCard(currentIndex);
+        document.getElementById("new-front").value = "";
+        document.getElementById("new-back").value = "";
+        renderFolders();
+      }
+    }
+
+    function deleteCard() {
+      if (cards.length > 0) {
+        cards.splice(currentIndex, 1);
+        removeCardReferencesFromFolders(currentIndex);
+        shiftFolderIndicesAfterDeletion(currentIndex);
+        if (currentIndex >= cards.length) currentIndex = cards.length - 1;
+        saveCards();
+        showCard(currentIndex);
+        renderFolders();
+      }
+    }
+
+    function resetCards() {
+      if (confirm("Are you sure you want to reset all cards?")) {
+        cards = [];
+        saveCards();
+        showCard(0);
+        renderFolders();
+      }
+    }
+
+    function saveCards() {
+      localStorage.setItem("flashcards", JSON.stringify(cards));
+      localStorage.setItem("cards", JSON.stringify(cards));
+    }
+
+    function loadCards() {
+      const saved = localStorage.getItem("flashcards") || localStorage.getItem("cards");
+      if (saved) cards = JSON.parse(saved);
+      else cards = [{ front: "Front of Card", back: "Back of Card" }];
+    }
+
+    function exportCards() {
+      const exportData = {
+        cards: cards,
+        folders: folders,
+        documents: docFolders
+      };
+      const json = JSON.stringify(exportData, null, 2);
+      const blob = new Blob([json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "flashcards.json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function importCards(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (Array.isArray(imported)) {
+            cards = imported;
+          } else {
+            cards = imported.cards || [];
+            folders = imported.folders || [];
+            docFolders = imported.documents || imported.docFolders || imported.docs || [];
+          }
+          localStorage.setItem("cards", JSON.stringify(cards));
+          localStorage.setItem("flashcards", JSON.stringify(cards));
+          localStorage.setItem("folders", JSON.stringify(folders));
+          localStorage.setItem("docFolders", JSON.stringify(docFolders));
+          currentIndex = 0;
+          showCard(currentIndex);
+          renderFolders();
+          renderDocFolders();
+        } catch (err) {
+          console.error(err);
+          alert("Invalid or corrupted file");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function sanitizeFoldersAgainstCards() {
+      if (!Array.isArray(folders)) folders = [];
+      folders = folders.map(f => ({
+        name: f.name || "Unnamed",
+        open: !!f.open,
+        questions: Array.isArray(f.questions) ? f.questions.filter(q => Number.isInteger(q) && q >= 0 && q < cards.length) : [],
+        subfolders: Array.isArray(f.subfolders) ? f.subfolders.map(s => ({
+          name: s.name || "Unnamed",
+          open: !!s.open,
+          questions: Array.isArray(s.questions) ? s.questions.filter(q => Number.isInteger(q) && q >= 0 && q < cards.length) : []
+        })) : []
+      }));
+      try {
+        localStorage.setItem("folders", JSON.stringify(folders));
+      } catch (err) {
+        // ignore
+      }
+    }
+
+    function toggleEdit(e, side) {
+      e.stopPropagation();
+      isEditing = true;
+      const cardEl = side === "front" ? frontEl : backEl;
+      const idx = currentIndex;
+      let content = cards[idx] ? cards[idx][side] : "";
+      cardEl.innerHTML = `
+        <div class="toolbar">
+          <button onclick="execCmd('bold')">B</button>
+          <button onclick="execCmd('italic')"><i>I</i></button>
+          <button onclick="execCmd('underline')"><u>U</u></button>
+          <button onclick="clearFormatting()">Format</button>
+          <button onclick="execCmd('justifyLeft')">⯇</button>
+          <button onclick="execCmd('justifyCenter')">≡</button>
+          <button onclick="execCmd('justifyRight')">⯈</button>
+          <select onchange="setFontSizePt(this.value)">
+            <option value="">Font size (pt)</option>
+            <option value="8">8 pt</option>
+            <option value="10">10 pt</option>
+            <option value="12">12 pt</option>
+            <option value="14">14 pt</option>
+            <option value="16">16 pt</option>
+            <option value="18">18 pt</option>
+            <option value="24">24 pt</option>
+            <option value="36">36 pt</option>
+          </select>
+          <button onclick="insertBullets()">• List</button>
+          <button onclick="execCmd('foreColor','green')">🟩</button>
+          <button onclick="execCmd('foreColor','blue')">🟦</button>
+          <button onclick="execCmd('foreColor','orange')">🟧</button>
+          <button onclick="execCmd('foreColor','red')">🟥</button>
+          <button onclick="execCmd('foreColor','black')">⬛</button>
+        </div>
+        <div id="edit-area" class="editor-area" contenteditable="true">${content}</div>
+        <button onclick="saveEdit('${side}')">Save</button>
+      `;
+    }
+
+    function execCmd(command, value = null) {
+      document.execCommand(command, false, value);
+    }
+
+    function setFontSizePt(pt) {
+      if (!pt) return;
+      document.execCommand('fontSize', false, '7');
+      const editArea = document.getElementById('edit-area');
+      if (!editArea) return;
+      const fonts = editArea.querySelectorAll('font[size="7"]');
+      fonts.forEach(f => {
+        const span = document.createElement('span');
+        span.innerHTML = f.innerHTML;
+        span.style.fontSize = pt + 'pt';
+        if (f.color) span.style.color = f.color;
+        f.parentNode.replaceChild(span, f);
+      });
+    }
+
+    function insertBullets() {
+      document.execCommand('insertUnorderedList');
+    }
+
+    function clearFormatting() {
+      const editArea = document.getElementById("edit-area");
+      if (!editArea) return;
+      editArea.innerHTML = editArea.innerText;
+    }
+
+    function saveEdit(side) {
+      const editArea = document.getElementById("edit-area");
+      if (editArea && cards.length > 0) {
+        cards[currentIndex][side] = editArea.innerHTML;
+        saveCards();
+        isEditing = false;
+        showCard(currentIndex);
+        renderFolders();
+      }
+    }
+
+    // ------------------------------
+    // Folders rendering & drag/drop (keeps original behaviour)
+    // ------------------------------
+    function renderFolders() {
+      folders = folders.map(f => ({
+        name: f.name || "Unnamed",
+        open: !!f.open,
+        questions: Array.isArray(f.questions) ? f.questions : (f.questions ? f.questions : []),
+        subfolders: Array.isArray(f.subfolders) ? f.subfolders.map(s => ({
+          name: s.name || "Unnamed",
+          open: !!s.open,
+          questions: Array.isArray(s.questions) ? s.questions : (s.questions ? s.questions : [])
+        })) : []
+      }));
+
+      folderContainer.innerHTML = "";
+      folders.forEach((folder, fIdx) => {
+        const li = document.createElement("li");
+        li.className = "folder";
+        li.draggable = true;
+
+        const moveUp = document.createElement("button");
+        moveUp.textContent = "↑";
+        moveUp.title = "Move up";
+        moveUp.style.marginRight = "4px";
+        moveUp.style.cursor = "pointer";
+        moveUp.style.border = "none";
+        moveUp.style.background = "transparent";
+        moveUp.onclick = (ev) => {
+          ev.stopPropagation();
+          if (fIdx > 0) {
+            const temp = folders.splice(fIdx, 1)[0];
+            folders.splice(fIdx - 1, 0, temp);
+            renderFolders();
+          }
+        };
+
+        const moveDown = document.createElement("button");
+        moveDown.textContent = "↓";
+        moveDown.title = "Move down";
+        moveDown.style.marginRight = "4px";
+        moveDown.style.cursor = "pointer";
+        moveDown.style.border = "none";
+        moveDown.style.background = "transparent";
+        moveDown.onclick = (ev) => {
+          ev.stopPropagation();
+          if (fIdx < folders.length - 1) {
+            const temp = folders.splice(fIdx, 1)[0];
+            folders.splice(fIdx + 1, 0, temp);
+            renderFolders();
+          }
+        };
+
+        const span = document.createElement("span");
+        span.innerHTML = "📁 " + folder.name;
+        span.onclick = () => toggleFolder(fIdx);
+        span.ondblclick = (e) => {
+          e.stopPropagation();
+          const newName = prompt("Rename folder:", folder.name);
+          if (newName !== null && newName.trim() !== "") {
+            folders[fIdx].name = newName.trim();
+            renderFolders();
+          }
+        };
+
+        span.addEventListener("dragover", e => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          span.classList.add("hovered");
+        });
+        span.addEventListener("dragleave", e => {
+          span.classList.remove("hovered");
+        });
+        span.addEventListener("drop", e => {
+          e.preventDefault();
+          span.classList.remove("hovered");
+          const data = e.dataTransfer.getData("text/plain");
+          const qIdx = parseInt(data);
+          if (isNaN(qIdx) || !cards[qIdx]) return;
+          if (!Array.isArray(folders[fIdx].questions)) folders[fIdx].questions = [];
+          if (!folders[fIdx].questions.includes(qIdx)) {
+            folders[fIdx].questions.push(qIdx);
+            renderFolders();
+            alert("Question added to folder: " + folders[fIdx].name);
+          } else {
+            alert("Question already exists in that folder.");
+          }
+        });
+
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "🗑️";
+        delBtn.style.marginLeft = "6px";
+        delBtn.style.cursor = "pointer";
+        delBtn.style.border = "none";
+        delBtn.style.background = "transparent";
+        delBtn.title = "Delete folder";
+        delBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          if (confirm("Delete folder '" + folder.name + "'?")) {
+            folders.splice(fIdx, 1);
+            renderFolders();
+          }
+        };
+
+        li.addEventListener("dragstart", (ev) => {
+          ev.dataTransfer.setData("folder-index", "" + fIdx);
+          ev.dataTransfer.effectAllowed = "move";
+        });
+        li.addEventListener("dragover", (ev) => {
+          ev.preventDefault();
+        });
+        li.addEventListener("drop", (ev) => {
+          ev.preventDefault();
+          const from = parseInt(ev.dataTransfer.getData("folder-index"));
+          if (!isNaN(from) && from !== fIdx) {
+            const moved = folders.splice(from, 1)[0];
+            folders.splice(fIdx, 0, moved);
+            renderFolders();
+          }
+        });
+
+        const addSub = document.createElement("span");
+        addSub.className = "add-btn";
+        addSub.textContent = "+";
+        addSub.onclick = e => { e.stopPropagation(); addSubfolder(fIdx); };
+
+        li.appendChild(moveUp);
+        li.appendChild(moveDown);
+        li.appendChild(span);
+
+        li.appendChild(delBtn);
+        li.appendChild(addSub);
+
+        const folderQList = document.createElement("ul");
+        folderQList.className = "folder-list";
+        folderQList.style.display = folder.open ? "block" : "none";
+
+        folder.questions.forEach(qIndex => {
+          if (cards[qIndex]) {
+            const qLi = document.createElement("li");
+            qLi.className = "question-item";
+            qLi.textContent = cards[qIndex].front.replace(/<[^>]*>/g, "").slice(0, 40);
+            qLi.onclick = () => { currentIndex = qIndex; showCard(qIndex); };
+            qLi.draggable = true;
+            qLi.addEventListener("dragstart", (ev) => {
+              ev.dataTransfer.setData("text/plain", "" + qIndex);
+              ev.dataTransfer.effectAllowed = "copy";
+            });
+
+            const qDelBtn = document.createElement("button");
+            qDelBtn.textContent = "🗑️";
+            qDelBtn.style.marginLeft = "6px";
+            qDelBtn.style.cursor = "pointer";
+            qDelBtn.style.border = "none";
+            qDelBtn.style.background = "transparent";
+            qDelBtn.title = "Remove from folder";
+            qDelBtn.onclick = (ev) => {
+              ev.stopPropagation();
+              if (confirm("Remove this question from the folder?")) {
+                folders[fIdx].questions = folders[fIdx].questions.filter(idx => idx !== qIndex);
+                renderFolders();
+              }
+            };
+            qLi.appendChild(qDelBtn);
+
+            folderQList.appendChild(qLi);
+          }
+        });
+
+        const subUl = document.createElement("ul");
+        subUl.className = "subfolder-list";
+        subUl.style.display = folder.open ? "block" : "none";
+
+        folder.subfolders.forEach((sub, sIdx) => {
+          const subLi = document.createElement("li");
+          subLi.className = "subfolder";
+          subLi.draggable = true;
+
+          const subUp = document.createElement("button");
+          subUp.textContent = "↑";
+          subUp.title = "Move up";
+          subUp.style.marginRight = "4px";
+          subUp.style.cursor = "pointer";
+          subUp.style.border = "none";
+          subUp.style.background = "transparent";
+          subUp.onclick = (ev) => {
+            ev.stopPropagation();
+            if (sIdx > 0) {
+              const temp = folders[fIdx].subfolders.splice(sIdx, 1)[0];
+              folders[fIdx].subfolders.splice(sIdx - 1, 0, temp);
+              renderFolders();
+            }
+          };
+
+          const subDown = document.createElement("button");
+          subDown.textContent = "↓";
+          subDown.title = "Move down";
+          subDown.style.marginRight = "4px";
+          subDown.style.cursor = "pointer";
+          subDown.style.border = "none";
+          subDown.style.background = "transparent";
+          subDown.onclick = (ev) => {
+            ev.stopPropagation();
+            if (sIdx < folders[fIdx].subfolders.length - 1) {
+              const temp = folders[fIdx].subfolders.splice(sIdx, 1)[0];
+              folders[fIdx].subfolders.splice(sIdx + 1, 0, temp);
+              renderFolders();
+            }
+          };
+
+          const subSpan = document.createElement("span");
+          subSpan.innerHTML = "📂 " + sub.name;
+          subSpan.onclick = () => toggleSubfolder(fIdx, sIdx);
+          subSpan.ondblclick = (e) => {
+            e.stopPropagation();
+            const newName = prompt("Rename subfolder:", sub.name);
+            if (newName !== null && newName.trim() !== "") {
+              folders[fIdx].subfolders[sIdx].name = newName.trim();
+              renderFolders();
+            }
+          };
+
+          subSpan.addEventListener("dragover", e => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            subSpan.classList.add("hovered");
+          });
+          subSpan.addEventListener("dragleave", e => {
+            subSpan.classList.remove("hovered");
+          });
+          subSpan.addEventListener("drop", e => {
+            e.preventDefault();
+            subSpan.classList.remove("hovered");
+            const data = e.dataTransfer.getData("text/plain");
+            const qIdx = parseInt(data);
+            if (isNaN(qIdx) || !cards[qIdx]) return;
+            if (!Array.isArray(folders[fIdx].subfolders[sIdx].questions)) folders[fIdx].subfolders[sIdx].questions = [];
+            if (!folders[fIdx].subfolders[sIdx].questions.includes(qIdx)) {
+              folders[fIdx].subfolders[sIdx].questions.push(qIdx);
+              renderFolders();
+              alert("Question added to subfolder: " + folders[fIdx].subfolders[sIdx].name);
+            } else {
+              alert("Question already exists in that subfolder.");
+            }
+          });
+
+          const subDelBtn = document.createElement("button");
+          subDelBtn.textContent = "🗑️";
+          subDelBtn.style.marginLeft = "6px";
+          subDelBtn.style.cursor = "pointer";
+          subDelBtn.style.border = "none";
+          subDelBtn.style.background = "transparent";
+          subDelBtn.title = "Delete subfolder";
+          subDelBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            if (confirm("Delete subfolder '" + sub.name + "'?")) {
+              folders[fIdx].subfolders.splice(sIdx, 1);
+              renderFolders();
+            }
+          };
+
+          subLi.addEventListener("dragstart", (ev) => {
+            ev.dataTransfer.setData("subfolder", JSON.stringify({ fIdx, sIdx }));
+            ev.dataTransfer.effectAllowed = "move";
+          });
+          subLi.addEventListener("dragover", (ev) => {
+            ev.preventDefault();
+          });
+          subLi.addEventListener("drop", (ev) => {
+            ev.preventDefault();
+            const dataStr = ev.dataTransfer.getData("subfolder");
+            if (!dataStr) return;
+            try {
+              const data = JSON.parse(dataStr);
+              if (data && data.fIdx !== undefined && data.sIdx !== undefined) {
+                const moved = folders[data.fIdx].subfolders.splice(data.sIdx, 1)[0];
+                folders[fIdx].subfolders.splice(sIdx, 0, moved);
+                renderFolders();
+              }
+            } catch (err) {}
+          });
+
+          const subAdd = document.createElement("span");
+          subAdd.className = "add-btn";
+          subAdd.textContent = "+";
+          subAdd.onclick = e => { e.stopPropagation(); addQuestionToSubPrompt(fIdx, sIdx); };
+          subLi.appendChild(subUp);
+          subLi.appendChild(subDown);
+
+          subLi.appendChild(subSpan);
+          subLi.appendChild(subDelBtn);
+          subLi.appendChild(subAdd);
+
+          const qUl = document.createElement("ul");
+          qUl.className = "folder-list";
+          qUl.style.display = sub.open ? "block" : "none";
+          sub.questions.forEach(qIndex => {
+            if (cards[qIndex]) {
+              const qLi = document.createElement("li");
+              qLi.className = "question-item";
+              qLi.textContent = cards[qIndex].front.replace(/<[^>]*>/g, "").slice(0, 40);
+              qLi.onclick = () => { currentIndex = qIndex; showCard(qIndex); };
+              qLi.draggable = true;
+              qLi.addEventListener("dragstart", (ev) => {
+                ev.dataTransfer.setData("text/plain", "" + qIndex);
+                ev.dataTransfer.effectAllowed = "copy";
+              });
+
+              const delBtn = document.createElement("button");
+              delBtn.textContent = "🗑️";
+              delBtn.style.marginLeft = "6px";
+              delBtn.style.cursor = "pointer";
+              delBtn.style.border = "none";
+              delBtn.style.background = "transparent";
+              delBtn.title = "Remove from subfolder";
+              delBtn.onclick = (ev) => {
+                ev.stopPropagation();
+                if (confirm("Remove this question from the subfolder?")) {
+                  folders[fIdx].subfolders[sIdx].questions =
+                    folders[fIdx].subfolders[sIdx].questions.filter(idx => idx !== qIndex);
+                  renderFolders();
+                }
+              };
+              qLi.appendChild(delBtn);
+
+              qUl.appendChild(qLi);
+            }
+          });
+
+          subLi.appendChild(qUl);
+          subUl.appendChild(subLi);
+        });
+
+        li.appendChild(folderQList);
+        li.appendChild(subUl);
+        folderContainer.appendChild(li);
+      });
+      localStorage.setItem("folders", JSON.stringify(folders));
+    }
+
+    function addFolder() {
+      const name = prompt("Folder name:");
+      if (name) {
+        folders.push({ name, open: true, questions: [], subfolders: [] });
+        renderFolders();
+      }
+    }
+
+    function addSubfolder(fIdx) {
+      const name = prompt("Subfolder name:");
+      if (name) {
+        folders[fIdx].subfolders.push({ name, open: true, questions: [] });
+        renderFolders();
+      }
+    }
+
+    function addQuestionToSubPrompt(fIdx, sIdx) {
+      if (cards.length === 0) return alert("No cards available");
+      const qName = prompt("Enter question number (0 - " + (cards.length - 1) + "):");
+      const qNum = parseInt(qName);
+      if (!isNaN(qNum) && cards[qNum]) {
+        if (!folders[fIdx].subfolders[sIdx].questions.includes(qNum)) {
+          folders[fIdx].subfolders[sIdx].questions.push(qNum);
+          renderFolders();
+        } else {
+          alert("Question already in this subfolder.");
+        }
+      }
+    }
+
+    function toggleFolder(idx) {
+      folders[idx].open = !folders[idx].open;
+      renderFolders();
+    }
+
+    function toggleSubfolder(fIdx, sIdx) {
+      folders[fIdx].subfolders[sIdx].open = !folders[fIdx].subfolders[sIdx].open;
+      renderFolders();
+    }
+
+    function removeCardReferencesFromFolders(removedIndex) {
+      folders.forEach(folder => {
+        if (Array.isArray(folder.questions)) {
+          folder.questions = folder.questions.filter(idx => idx !== removedIndex);
+        }
+        if (Array.isArray(folder.subfolders)) {
+          folder.subfolders.forEach(sub => {
+            if (Array.isArray(sub.questions)) {
+              sub.questions = sub.questions.filter(idx => idx !== removedIndex);
+            }
+          });
+        }
+      });
+    }
+
+    function shiftFolderIndicesAfterDeletion(removedIndex) {
+      folders.forEach(folder => {
+        if (Array.isArray(folder.questions)) {
+          folder.questions = folder.questions.map(idx => idx > removedIndex ? idx - 1 : idx);
+        }
+        if (Array.isArray(folder.subfolders)) {
+          folder.subfolders.forEach(sub => {
+            if (Array.isArray(sub.questions)) {
+              sub.questions = sub.questions.map(idx => idx > removedIndex ? idx - 1 : idx);
+            }
+          });
+        }
+      });
+      localStorage.setItem("folders", JSON.stringify(folders));
+    }
+
+    // ------------------------------
+    // Documents panel functions
+    // ------------------------------
+    const docFolderContainer = document.getElementById('docFolderContainer');
+    const docFileInput = document.getElementById('docFileInput');
+    const docTargetSelect = document.getElementById('docTargetSelect');
+    const docsPanel = document.getElementById('docsPanel');
+    const toggleDocsBtn = document.getElementById('toggleDocsBtn');
+
+    function saveDocFolders() {
+      localStorage.setItem('docFolders', JSON.stringify(docFolders));
+    }
+
+    function renderDocTargetOptions() {
+      docTargetSelect.innerHTML = '';
+      const optUngrouped = document.createElement('option');
+      optUngrouped.value = 'ungrouped';
+      optUngrouped.textContent = 'Ungrouped';
+      docTargetSelect.appendChild(optUngrouped);
+
+      docFolders.forEach((f, fi) => {
+        const opt = document.createElement('option');
+        opt.value = `f:${fi}`;
+        opt.textContent = `📁 ${f.name}`;
+        docTargetSelect.appendChild(opt);
+        (f.subfolders || []).forEach((s, si) => {
+          const opt2 = document.createElement('option');
+          opt2.value = `f:${fi}-s:${si}`;
+          opt2.textContent = `  └ ${f.name} / ${s.name}`;
+          docTargetSelect.appendChild(opt2);
+        });
+      });
+    }
+
+    function renderDocFolders() {
+      docFolders = (Array.isArray(docFolders) ? docFolders : []).map(f => ({
+        name: f.name || 'Unnamed',
+        open: !!f.open,
+        files: Array.isArray(f.files) ? f.files : (f.files ? f.files : []),
+        subfolders: Array.isArray(f.subfolders) ? f.subfolders.map(s => ({
+          name: s.name || 'Unnamed',
+          open: !!s.open,
+          files: Array.isArray(s.files) ? s.files : []
+        })) : []
+      }));
+
+      docFolderContainer.innerHTML = '';
+      renderDocTargetOptions();
+
+      const ungroupedFiles = JSON.parse(localStorage.getItem('docUngrouped')) || [];
+      if (ungroupedFiles.length > 0) {
+        const title = document.createElement('div');
+        title.style.fontWeight = 'bold';
+        title.textContent = 'Ungrouped';
+        docFolderContainer.appendChild(title);
+        const ul = document.createElement('ul');
+        ul.style.listStyle = 'none';
+        ungroupedFiles.forEach((file, idx) => {
+          const li = renderDocListItem(file, { type: 'ungrouped', idx });
+          ul.appendChild(li);
+        });
+        docFolderContainer.appendChild(ul);
+      }
+
+      docFolders.forEach((folder, fIdx) => {
+        const folderDiv = document.createElement('div');
+        folderDiv.className = 'doc-folder';
+        const span = document.createElement('span');
+        span.innerHTML = '📁 ' + folder.name;
+        span.onclick = () => { folder.open = !folder.open; renderDocFolders(); };
+        span.ondblclick = (e) => {
+          e.stopPropagation();
+          const newName = prompt('Rename folder:', folder.name);
+          if (newName !== null && newName.trim() !== '') {
+            docFolders[fIdx].name = newName.trim();
+            saveDocFolders();
+            renderDocTargetOptions();
+            renderDocFolders();
+          }
+        };
+
+        const btns = document.createElement('div');
+        btns.style.display = 'inline-flex';
+        btns.style.gap = '6px';
+        btns.style.marginLeft = '8px';
+        const addSubBtn = document.createElement('button');
+        addSubBtn.className = 'small-btn';
+        addSubBtn.textContent = '+';
+        addSubBtn.title = 'Add subfolder';
+        addSubBtn.onclick = (ev) => { ev.stopPropagation(); addDocSubfolder(fIdx); };
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'small-btn';
+        delBtn.textContent = '🗑️';
+        delBtn.title = 'Delete folder';
+        delBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          if (confirm("Delete folder '" + folder.name + "' and all its files?")) {
+            docFolders.splice(fIdx, 1);
+            saveDocFolders();
+            renderDocTargetOptions();
+            renderDocFolders();
+          }
+        };
+
+        folderDiv.appendChild(span);
+        folderDiv.appendChild(btns);
+        btns.appendChild(addSubBtn);
+        btns.appendChild(delBtn);
+
+        const list = document.createElement('ul');
+        list.style.listStyle = 'none';
+        list.style.paddingLeft = '14px';
+        list.style.display = folder.open ? 'block' : 'none';
+
+        (folder.files || []).forEach((file, fi) => {
+          const li = renderDocListItem(file, { type: 'folder', fIdx, fi });
+          list.appendChild(li);
+        });
+
+        (folder.subfolders || []).forEach((sub, sIdx) => {
+          const subLiWrap = document.createElement('li');
+          const subSpan = document.createElement('div');
+          subSpan.className = 'doc-subfolder';
+          subSpan.innerHTML = '📂 ' + sub.name;
+          subSpan.onclick = () => { sub.open = !sub.open; renderDocFolders(); };
+          subSpan.ondblclick = (e) => {
+            e.stopPropagation();
+            const newName = prompt('Rename subfolder:', sub.name);
+            if (newName !== null && newName.trim() !== '') {
+              docFolders[fIdx].subfolders[sIdx].name = newName.trim();
+              saveDocFolders();
+              renderDocTargetOptions();
+              renderDocFolders();
+            }
+          };
+
+          const subBtns = document.createElement('div');
+          subBtns.style.display = 'inline-flex';
+          subBtns.style.gap = '6px';
+          subBtns.style.marginLeft = '8px';
+          const subDelBtn = document.createElement('button');
+          subDelBtn.className = 'small-btn';
+          subDelBtn.textContent = '🗑️';
+          subDelBtn.title = 'Delete subfolder';
+          subDelBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            if (confirm("Delete subfolder '" + sub.name + "' and files?")) {
+              docFolders[fIdx].subfolders.splice(sIdx, 1);
+              saveDocFolders();
+              renderDocTargetOptions();
+              renderDocFolders();
+            }
+          };
+          subBtns.appendChild(subDelBtn);
+
+          const subDiv = document.createElement('div');
+          subDiv.appendChild(subSpan);
+          subDiv.appendChild(subBtns);
+
+          const subList = document.createElement('ul');
+          subList.style.listStyle = 'none';
+          subList.style.paddingLeft = '18px';
+          subList.style.display = sub.open ? 'block' : 'none';
+          (sub.files || []).forEach((file, sfi) => {
+            const li = renderDocListItem(file, { type: 'subfolder', fIdx, sIdx, sfi });
+            subList.appendChild(li);
+          });
+
+          list.appendChild(subDiv);
+          list.appendChild(subList);
+        });
+
+        folderDiv.appendChild(list);
+        docFolderContainer.appendChild(folderDiv);
+      });
+
+      saveDocFolders();
+    }
+
+    function renderDocListItem(file, loc) {
+      const li = document.createElement('li');
+      li.className = 'doc-item';
+      const nameDiv = document.createElement('div');
+      nameDiv.className = 'name';
+
+      const icon = document.createElement('img');
+      icon.className = 'icon';
+      const t = (file.type || '').toLowerCase();
+      if (t.includes('pdf')) icon.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><rect fill="%23E53E3E" rx="2" width="18" height="18"/><text x="50%" y="55%" font-size="10" font-family="Arial" fill="white" text-anchor="middle">PDF</text></svg>';
+      else if (t.includes('image')) icon.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><rect fill="%23007BFF" rx="2" width="18" height="18"/><text x="50%" y="55%" font-size="10" font-family="Arial" fill="white" text-anchor="middle">IMG</text></svg>';
+      else icon.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><rect fill="%23000000" rx="2" width="18" height="18"/><text x="50%" y="55%" font-size="10" font-family="Arial" fill="white" text-anchor="middle">DOC</text></svg>';
+
+      const text = document.createElement('span');
+      text.textContent = file.name;
+
+      nameDiv.appendChild(icon);
+      nameDiv.appendChild(text);
+
+      nameDiv.onclick = (e) => {
+        e.stopPropagation();
+        openDocument(loc, file);
+      };
+
+      const actions = document.createElement('div');
+      const delBtn = document.createElement('button');
+      delBtn.className = 'small-btn';
+      delBtn.textContent = '🗑️';
+      delBtn.title = 'Delete file';
+      delBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        if (!confirm('Delete file "' + file.name + '"?')) return;
+        if (loc.type === 'ungrouped') {
+          const ungrouped = JSON.parse(localStorage.getItem('docUngrouped')) || [];
+          ungrouped.splice(loc.idx, 1);
+          localStorage.setItem('docUngrouped', JSON.stringify(ungrouped));
+        } else if (loc.type === 'folder') {
+          docFolders[loc.fIdx].files.splice(loc.fi, 1);
+        } else if (loc.type === 'subfolder') {
+          docFolders[loc.fIdx].subfolders[loc.sIdx].files.splice(loc.sfi, 1);
+        }
+        saveDocFolders();
+        renderDocTargetOptions();
+        renderDocFolders();
+      };
+
+      actions.appendChild(delBtn);
+      li.appendChild(nameDiv);
+      li.appendChild(actions);
+      return li;
+    }
+
+    function addDocFolder() {
+      const name = prompt('Folder name:');
+      if (name) {
+        docFolders.push({ name, open: true, files: [], subfolders: [] });
+        saveDocFolders();
+        renderDocTargetOptions();
+        renderDocFolders();
+      }
+    }
+
+    function addDocSubfolder(fIdx) {
+      const name = prompt('Subfolder name:');
+      if (name) {
+        if (!Array.isArray(docFolders[fIdx].subfolders)) docFolders[fIdx].subfolders = [];
+        docFolders[fIdx].subfolders.push({ name, open: true, files: [] });
+        saveDocFolders();
+        renderDocTargetOptions();
+        renderDocFolders();
+      }
+    }
+
+    async function uploadDocument() {
+      const files = docFileInput.files;
+      if (!files || files.length === 0) {
+        alert('Choose a file first');
+        return;
+      }
+      const file = files[0];
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const dataUrl = e.target.result;
+        const fileObj = {
+          name: file.name,
+          type: file.type || 'application/octet-stream',
+          size: file.size,
+          data: dataUrl
+        };
+
+        const target = docTargetSelect.value;
+        if (target === 'ungrouped') {
+          const ungrouped = JSON.parse(localStorage.getItem('docUngrouped')) || [];
+          ungrouped.push(fileObj);
+          localStorage.setItem('docUngrouped', JSON.stringify(ungrouped));
+        } else {
+          if (target.startsWith('f:')) {
+            const match = target.match(/^f:(\d+)(?:-s:(\d+))?/);
+            if (match) {
+              const fIdx = parseInt(match[1]);
+              if (!isNaN(match[2])) {
+                const sIdx = parseInt(match[2]);
+                if (!docFolders[fIdx]) {
+                  alert('Folder not found.');
+                  return;
+                }
+                if (!docFolders[fIdx].subfolders[sIdx]) {
+                  alert('Subfolder not found.');
+                  return;
+                }
+                docFolders[fIdx].subfolders[sIdx].files.push(fileObj);
+              } else {
+                if (!docFolders[fIdx]) {
+                  alert('Folder not found.');
+                  return;
+                }
+                docFolders[fIdx].files.push(fileObj);
+              }
+            }
+          }
+        }
+        docFileInput.value = '';
+        saveDocFolders();
+        renderDocTargetOptions();
+        renderDocFolders();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function openDocument(loc, file) {
+      if (file && file.data) {
+        try {
+          const arr = file.data.split(',');
+          const mime = arr[0].match(/:(.*?);/)[1];
+          const bstr = atob(arr[1]);
+          let n = bstr.length;
+          const u8arr = new Uint8Array(n);
+          while (n--) {
+            u8arr[n] = bstr.charCodeAt(n);
+          }
+          const blob = new Blob([u8arr], { type: mime });
+          const url = URL.createObjectURL(blob);
+          window.open(url, '_blank');
+        } catch (err) {
+          window.open(file.data, '_blank');
+        }
+      } else {
+        alert('File data not found.');
+      }
+    }
+
+    toggleDocsBtn.addEventListener('click', () => {
+      docsPanel.classList.toggle('hidden');
+      const hidden = docsPanel.classList.contains('hidden');
+      toggleDocsBtn.textContent = hidden ? '🙈' : '👁';
+      docsPanel.setAttribute('aria-hidden', hidden ? 'true' : 'false');
+    });
+
+    docFileInput.addEventListener('change', () => {});
+
+    function ensureDocStorageExists() {
+      if (!localStorage.getItem('docFolders')) {
+        localStorage.setItem('docFolders', JSON.stringify(docFolders));
+      }
+      if (!localStorage.getItem('docUngrouped')) {
+        localStorage.setItem('docUngrouped', JSON.stringify([]));
+      }
+    }
+
+    // ------------------------------
+    // Make controls panel draggable with mouse + touch
+    // Only the toolbar/controls panel is touch-draggable per your request.
+    // ------------------------------
+    (function() {
+      const panel = document.getElementById('rightPanelContainer');
+      const handle = document.getElementById('controlsHandle');
+      let isDragging = false;
+      let startX = 0, startY = 0;
+      let panelStartLeft = 0, panelStartTop = 0;
+
+      // Helper: switch panel to fixed positioning before moving (so it can be dragged)
+      function ensureFixed() {
+        if (window.getComputedStyle(panel).position !== 'fixed') {
+          const rect = panel.getBoundingClientRect();
+          panel.style.position = 'fixed';
+          panel.style.left = rect.left + 'px';
+          panel.style.top = rect.top + 'px';
+          panel.style.transform = 'none';
+          panel.style.right = 'auto';
+          panel.style.bottom = 'auto';
+        }
+      }
+
+      handle.addEventListener('mousedown', function(e) {
+        e.preventDefault();
+        ensureFixed();
+        isDragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        panelStartLeft = panel.offsetLeft;
+        panelStartTop = panel.offsetTop;
+        handle.style.cursor = 'grabbing';
+      });
+
+      document.addEventListener('mousemove', function(e) {
+        if (!isDragging) return;
+        e.preventDefault();
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        panel.style.left = (panelStartLeft + dx) + 'px';
+        panel.style.top = (panelStartTop + dy) + 'px';
+      });
+
+      document.addEventListener('mouseup', function() {
+        if (!isDragging) return;
+        isDragging = false;
+        handle.style.cursor = 'grab';
+      });
+
+      // Touch events for mobile
+      handle.addEventListener('touchstart', function(e) {
+        if (!e.touches || e.touches.length === 0) return;
+        const t = e.touches[0];
+        ensureFixed();
+        isDragging = true;
+        startX = t.clientX;
+        startY = t.clientY;
+        panelStartLeft = panel.offsetLeft;
+        panelStartTop = panel.offsetTop;
+        handle.style.cursor = 'grabbing';
+      }, {passive:false});
+
+      document.addEventListener('touchmove', function(e) {
+        if (!isDragging || !e.touches || e.touches.length === 0) return;
+        const t = e.touches[0];
+        e.preventDefault();
+        const dx = t.clientX - startX;
+        const dy = t.clientY - startY;
+        panel.style.left = (panelStartLeft + dx) + 'px';
+        panel.style.top = (panelStartTop + dy) + 'px';
+      }, {passive:false});
+
+      document.addEventListener('touchend', function() {
+        if (!isDragging) return;
+        isDragging = false;
+        handle.style.cursor = 'grab';
+      });
+
+      // Make controls accessible on narrow screens: show inline controls copy if panel is off-screen or hidden.
+      function updateInlineControlsVisibility() {
+        const w = window.innerWidth || document.documentElement.clientWidth;
+        if (w <= 900) {
+          inlineControls.style.display = 'none'; // we prefer the draggable panel on mobile
+        } else {
+          inlineControls.style.display = 'none';
+        }
+      }
+      window.addEventListener('resize', updateInlineControlsVisibility);
+      updateInlineControlsVisibility();
+    })();
+
+    // ------------------------------
+    // helper calls on load
+    // ------------------------------
+    loadCards();
+    ensureDocStorageExists();
+    showCard(currentIndex);
+    renderFolders();
+    renderDocFolders();
+  </script>
+</body>
+</html>
